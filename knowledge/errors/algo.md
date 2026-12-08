@@ -7,6 +7,8 @@ description: "Errors encountered during exections that seem to be part of the al
 
 
 ### Issue - failed runs
+
+```
 @timestamp
 @message
 1
@@ -105,11 +107,11 @@ self._engine = self._make_engine(f, self.engine)
 32
 2026-12-08T16:21:48.512Z
 File "/app/env/lib/python3.13/site-packages/pandas/io/parsers/readers.py", line 873, in read_csv
-
+```
 
 ### Fix
 
-the issue was that the dneiper/dneiper_reaches.csv was missing, as "dneiper" was mispelled as dnieper in the file names. this has been fixed in 4.0.1
+the issue was that the dneiper/dneiper_reaches.csv was missing, as "dneiper" was mispelled as dnieper in the file names. this has been fixed in 4.0.1. Fix is here: https://github.com/SWOT-Confluence/coastalQ/commit/acace4a56e614d3fb8026a1b0dade1fb5f287935
 
 
 ## CoastalQ running 140k times
@@ -118,3 +120,66 @@ an index is provided to the command, and was used on each reach. This didn't get
 
 ### Fix
 Fix is to remove the "map" function from the coastalQ batch job, and only run it once.
+
+```
+"coastalq": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::batch:submitJob.sync",
+      "ResultPath": null,
+      "Parameters": {
+        "JobDefinition": "arn:aws:batch:us-west-2:002640077671:job-definition/swodlr-confluence-coastalq",
+        "JobQueue": "arn:aws:batch:us-west-2:002640077671:job-queue/swodlr-confluence-coastalq",
+        "PropagateTags": true,
+        "Tags": {
+          "name.$": "States.Format('confluence-{}-{}-{}', $.run_type, $.version, $.counter)",
+          "job.$": "States.Format('confluence-coastalq-{}-{}', $.version, $.counter)",
+          "job_definition.$": "States.Format('confluence-input-subset-{}-{}', $.version, $.counter)",
+          "application": "confluence",
+          "version.$": "$.version"
+        },
+        "ContainerOverrides": {
+          "Command": [
+            "-r",
+            "/mnt/data/input/reaches.json",
+            "--mntdir",
+            "/mnt"
+          ]
+        },
+        "JobName.$": "States.Format('confluence-coastalq-{}-{}-{}',$.run_type, $.version, $.counter)"
+      },
+      "TimeoutSeconds": 7200,
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Batch.AWSBatchException",
+            "States.TaskFailed"
+          ],
+          "BackoffRate": 2,
+          "MaxAttempts": 5,
+          "IntervalSeconds": 60,
+          "JitterStrategy": "FULL",
+          "MaxDelaySeconds": 900
+        },
+        {
+          "ErrorEquals": [
+            "States.Timeout"
+          ],
+          "BackoffRate": 2,
+          "MaxAttempts": 5,
+          "IntervalSeconds": 10,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Next": "Offline Choice",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.ALL"
+          ],
+          "Next": "Report Fail",
+          "ResultPath": "$.error"
+        }
+      ]
+    },
+```
+
